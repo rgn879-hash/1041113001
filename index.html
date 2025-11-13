@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>極簡聊天室</title>
+  <style>
+    /* 極簡風格 CSS */
+    :root{
+      --bg:#f7f7f8;
+      --card:#ffffff;
+      --muted:#9aa0a6;
+      --accent:#0b7285;
+      --me:#e6fffb;
+      --other:#ffffff;
+      --radius:12px;
+      font-family: Inter, Roboto, "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial;
+    }
+    html,body{height:100%;}
+    body{
+      margin:0;
+      background:var(--bg);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+    }
+    .wrap{
+      width:100%;
+      max-width:720px;
+      height:80vh;
+      display:flex;
+      flex-direction:column;
+      background:linear-gradient(180deg, rgba(255,255,255,0.7), rgba(255,255,255,0.9));
+      box-shadow: 0 6px 24px rgba(20,20,30,0.06);
+      border-radius:var(--radius);
+      overflow:hidden;
+      border:1px solid rgba(10,10,15,0.03);
+    }
+    header{
+      padding:18px 20px;
+      border-bottom:1px solid rgba(10,10,15,0.04);
+      display:flex;
+      align-items:center;
+      gap:12px;
+      background:var(--card);
+    }
+    header .title{
+      font-weight:600;
+      letter-spacing:0.2px;
+    }
+    .messages{
+      flex:1 1 auto;
+      overflow:auto;
+      padding:20px;
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+      background:transparent;
+    }
+    .msg{
+      display:inline-block;
+      max-width:72%;
+      padding:10px 14px;
+      border-radius:12px;
+      font-size:14px;
+      line-height:1.35;
+      box-shadow: 0 1px 0 rgba(10,10,15,0.02) inset;
+    }
+    .row{display:flex;gap:10px;align-items:flex-end}
+    .me{ align-self:flex-end; background:var(--me); color:#04403a; border:1px solid rgba(6,30,28,0.04); }
+    .other{ align-self:flex-start; background:var(--other); color:#0b1720; border:1px solid rgba(10,10,15,0.03); }
+    .meta{ font-size:12px; color:var(--muted); margin-top:6px; }
+    footer{
+      padding:14px;
+      border-top:1px solid rgba(10,10,15,0.04);
+      display:flex;
+      gap:10px;
+      background:var(--card);
+    }
+    .input{
+      flex:1 1 auto;
+      display:flex;
+      gap:8px;
+      align-items:center;
+    }
+    input[type="text"]{
+      width:100%;
+      padding:10px 12px;
+      border-radius:10px;
+      border:1px solid rgba(10,10,15,0.06);
+      background:transparent;
+      font-size:14px;
+      outline:none;
+    }
+    button.send{
+      background:var(--accent);
+      color:white;
+      border:0;
+      padding:10px 14px;
+      border-radius:10px;
+      cursor:pointer;
+      font-weight:600;
+    }
+    .help{ font-size:12px; color:var(--muted); padding-left:20px; padding-bottom:8px; }
+    @media (max-width:480px){
+      .wrap{height:88vh;padding:0}
+      header{padding:12px}
+      footer{padding:10px}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap" role="application" aria-label="極簡聊天室">
+    <header>
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="2" y="4" width="20" height="14" rx="3" stroke="#0b7285" stroke-width="1.2"/>
+        <path d="M6 19l2-3h6" stroke="#0b7285" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div>
+        <div class="title">極簡聊天室</div>
+        <div style="font-size:12px;color:var(--muted)">本機模擬聊天（無伺服器）</div>
+      </div>
+    </header>
+
+    <div class="messages" id="messages" aria-live="polite"></div>
+    <div class="help">按 Enter 送出 • 訊息會保存在本機瀏覽器（localStorage）</div>
+    <footer>
+      <div class="input">
+        <input id="input" type="text" placeholder="輸入訊息，按 Enter 送出" aria-label="輸入訊息" />
+      </div>
+      <button class="send" id="send">送出</button>
+    </footer>
+  </div>
+
+  <script>
+    // 極簡前端聊天室（單檔，無伺服器）
+    (function(){
+      const STORAGE_KEY = 'minimal-chat-history-v1';
+      const messagesEl = document.getElementById('messages');
+      const inputEl = document.getElementById('input');
+      const sendBtn = document.getElementById('send');
+
+      // 讀取歷史
+      let history = [];
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        history = raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        console.warn('無法讀取 localStorage', e);
+        history = [];
+      }
+
+      function fmtTime(ts){
+        const d = new Date(ts);
+        return d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+      }
+
+      function render(){
+        messagesEl.innerHTML = '';
+        history.forEach(item => {
+          const wrapper = document.createElement('div');
+          wrapper.className = 'row';
+
+          const bubble = document.createElement('div');
+          bubble.className = 'msg ' + (item.sender === 'me' ? 'me' : 'other');
+          bubble.textContent = item.text;
+
+          const meta = document.createElement('div');
+          meta.className = 'meta';
+          meta.textContent = (item.sender === 'me' ? '你' : '對方') + ' · ' + fmtTime(item.ts);
+
+          wrapper.appendChild(bubble);
+          wrapper.appendChild(document.createElement('div')); // spacer
+          wrapper.appendChild(meta);
+
+          messagesEl.appendChild(wrapper);
+        });
+        // 自動捲動到底部
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      }
+
+      function save(){
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(history)); } catch(e){console.warn('localStorage 寫入失敗', e)}
+      }
+
+      function addMessage(text, sender='me'){
+        const item = { text: String(text || '').trim(), sender, ts: Date.now() };
+        if(!item.text) return;
+        history.push(item);
+        save();
+        render();
+      }
+
+      // 模擬簡單回覆：延遲 700-1400ms，回覆為回聲或簡短提示（呈現為 "other"）
+      function simulateReply(lastText){
+        const delay = 700 + Math.random()*700;
+        setTimeout(()=>{
+          const replies = [
+            `收到：${lastText}`,
+            '我看到了。',
+            '了解！',
+            '好的，繼續說。',
+            '嗯，請再說明一下。'
+          ];
+          const pick = replies[Math.floor(Math.random()*replies.length)];
+          addMessage(pick, 'other');
+        }, delay);
+      }
+
+      // 事件：按鈕與 Enter
+      sendBtn.addEventListener('click', ()=>{
+        const txt = inputEl.value.trim();
+        if(!txt) return;
+        addMessage(txt, 'me');
+        inputEl.value = '';
+        inputEl.focus();
+        simulateReply(txt);
+      });
+
+      inputEl.addEventListener('keydown', (e)=>{
+        if(e.key === 'Enter'){
+          e.preventDefault();
+          sendBtn.click();
+        }
+      });
+
+      // 初次渲染
+      render();
+
+      // 小貼心：Ctrl+K 清空歷史（提示）
+      window.addEventListener('keydown', (e)=>{
+        if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'){
+          if(confirm('確定要清空聊天歷史嗎？')){
+            history = [];
+            save();
+            render();
+          }
+        }
+      });
+
+    })();
+  </script>
+</body>
+</html>
